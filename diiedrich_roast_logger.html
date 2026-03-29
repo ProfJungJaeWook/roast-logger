@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Roast Logger">
+<title>Roast Logger · Diiedrich IR-1E</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f8f7f4;
+    --surface: #ffffff;
+    --surface2: #f1f0ec;
+    --border: rgba(0,0,0,0.1);
+    --border2: rgba(0,0,0,0.18);
+    --text: #1a1917;
+    --text2: #5a5955;
+    --text3: #9a9894;
+    --blue: #185FA5;
+    --blue-light: #e6f1fb;
+    --green: #3B6D11;
+    --red: #993C1D;
+    --teal: #0F6E56;
+    --amber: #854F0B;
+    --radius: 10px;
+    --radius-sm: 7px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18181a;
+      --surface: #242428;
+      --surface2: #2e2e32;
+      --border: rgba(255,255,255,0.1);
+      --border2: rgba(255,255,255,0.18);
+      --text: #f0efe8;
+      --text2: #a0a09a;
+      --text3: #686864;
+      --blue: #85B7EB;
+      --blue-light: #0c2c47;
+      --green: #97C459;
+      --red: #F0997B;
+      --teal: #5DCAA5;
+      --amber: #EF9F27;
+    }
+  }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, 'Helvetica Neue', sans-serif; -webkit-tap-highlight-color: transparent; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+  .app { max-width: 900px; margin: 0 auto; padding: 16px 16px 32px; }
+
+  /* Header */
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 0.5px solid var(--border); }
+  .header-left { display: flex; flex-direction: column; gap: 2px; }
+  .model-tag { font-size: 11px; color: var(--text3); letter-spacing: 0.06em; text-transform: uppercase; }
+  .title-row { display: flex; align-items: center; gap: 8px; }
+  .app-title { font-size: 20px; font-weight: 600; color: var(--text); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border2); transition: background 0.3s; }
+  .status-dot.running { background: #4caf50; box-shadow: 0 0 0 3px rgba(76,175,80,0.2); }
+  .status-dot.stopped { background: var(--red); }
+  .timer { font-size: 30px; font-weight: 600; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
+
+  /* Bean info */
+  .bean-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .bean-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .bean-field label { font-size: 11px; color: var(--text3); letter-spacing: 0.04em; display: block; margin-bottom: 4px; }
+  .bean-field input { width: 100%; padding: 7px 10px; font-size: 13px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface2); color: var(--text); outline: none; }
+  .bean-field input:focus { border-color: var(--blue); }
+
+  /* Metrics */
+  .metrics-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .metric-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 11px 13px; }
+  .metric-label { font-size: 11px; color: var(--text3); letter-spacing: 0.04em; margin-bottom: 5px; }
+  .metric-val { font-size: 24px; font-weight: 600; color: var(--text); line-height: 1; }
+  .metric-unit { font-size: 12px; color: var(--text3); margin-left: 2px; }
+
+  /* Chart */
+  .chart-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
+  .chart-legend { display: flex; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text2); }
+  .legend-dot { width: 20px; height: 3px; border-radius: 2px; }
+  .chart-wrap { position: relative; width: 100%; height: 240px; }
+
+  /* Controls */
+  .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .control-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .control-label { font-size: 11px; color: var(--text3); letter-spacing: 0.04em; margin-bottom: 9px; }
+  .seg-row { display: flex; gap: 5px; flex-wrap: wrap; }
+  .seg-btn { min-width: 36px; padding: 6px 8px; font-size: 13px; font-weight: 500; border-radius: var(--radius-sm); border: 0.5px solid var(--border2); background: var(--surface2); color: var(--text2); cursor: pointer; transition: all 0.12s; text-align: center; }
+  .seg-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* Events */
+  .event-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+  .event-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+  .event-btn { padding: 7px 13px; font-size: 13px; border-radius: var(--radius-sm); border: 0.5px solid var(--border2); background: var(--surface2); color: var(--text2); cursor: pointer; transition: all 0.12s; }
+  .event-btn.triggered { border-color: #4caf50; color: #4caf50; background: rgba(76,175,80,0.08); }
+
+  /* Manual input */
+  .input-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+  .input-row { display: flex; gap: 8px; align-items: center; margin-top: 9px; }
+  .input-row input { flex: 1; padding: 8px 11px; font-size: 14px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface2); color: var(--text); outline: none; min-width: 0; }
+  .input-row input:focus { border-color: var(--blue); }
+  .input-row input::placeholder { color: var(--text3); }
+  .btn-log { padding: 8px 16px; font-size: 13px; font-weight: 600; border-radius: var(--radius-sm); border: 0.5px solid var(--blue); background: var(--blue); color: #fff; cursor: pointer; white-space: nowrap; }
+
+  /* Log */
+  .log-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .log-scroll { max-height: 160px; overflow-y: auto; margin-top: 9px; -webkit-overflow-scrolling: touch; }
+  .log-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .log-table th { font-size: 10px; color: var(--text3); letter-spacing: 0.05em; text-align: left; padding: 3px 6px 6px; font-weight: 500; border-bottom: 0.5px solid var(--border); }
+  .log-table td { padding: 5px 6px; color: var(--text2); border-bottom: 0.5px solid var(--border); }
+  .log-table tr:last-child td { border-bottom: none; }
+  .log-event { color: var(--blue); font-weight: 500; }
+  .log-damper { color: var(--amber); }
+
+  /* Actions */
+  .action-row { display: flex; gap: 8px; }
+  .btn-start { flex: 1; padding: 13px; font-size: 15px; font-weight: 600; border-radius: var(--radius); border: none; background: var(--blue); color: #fff; cursor: pointer; transition: opacity 0.15s; }
+  .btn-start:active { opacity: 0.8; }
+  .btn-stop { flex: 1; padding: 13px; font-size: 15px; font-weight: 600; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--surface); color: var(--text); cursor: pointer; }
+  .btn-stop:active { background: var(--surface2); }
+  .btn-export { padding: 13px 18px; font-size: 14px; font-weight: 600; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; }
+  .btn-reset { padding: 13px 14px; font-size: 14px; font-weight: 600; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--surface); color: var(--red); cursor: pointer; }
+
+  .section-label { font-size: 11px; color: var(--text3); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 0; }
+
+  @media (max-width: 520px) {
+    .metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .controls-grid { grid-template-columns: 1fr; }
+    .bean-grid { grid-template-columns: 1fr 1fr; }
+    .btn-export span { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <span class="model-tag">Diiedrich IR-1E · Roast Logger</span>
+      <div class="title-row">
+        <span class="app-title">로스팅 기록</span>
+        <div class="status-dot" id="statusDot"></div>
+      </div>
+    </div>
+    <div class="timer" id="timer">00:00</div>
+  </div>
+
+  <!-- Bean Info -->
+  <div class="bean-card">
+    <div class="section-label">원두 정보</div>
+    <div class="bean-grid" style="margin-top:9px">
+      <div class="bean-field"><label>원두명 / 품종</label><input type="text" id="beanName" placeholder="예: 에티오피아 예가체프"></div>
+      <div class="bean-field"><label>투입량 (g)</label><input type="number" id="beanWeight" placeholder="예: 300"></div>
+      <div class="bean-field"><label>목표 로스팅 레벨</label><input type="text" id="roastLevel" placeholder="예: 미디엄 라이트"></div>
+    </div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics-row">
+    <div class="metric-card">
+      <div class="metric-label">BT 원두온도</div>
+      <div><span class="metric-val" id="btVal">—</span><span class="metric-unit">°C</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">ET 배기온도</div>
+      <div><span class="metric-val" id="etVal">—</span><span class="metric-unit">°C</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">ROR</div>
+      <div><span class="metric-val" id="rorVal">—</span><span class="metric-unit">°C/min</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">화력 단계</div>
+      <div><span class="metric-val" id="gasDisplay">—</span></div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-card">
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#2563EB"></div>BT (원두온도)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#DC4A20;height:2px;border-top:1px dashed #DC4A20;background:transparent;border-bottom:none;border-left:none;border-right:none;width:20px"></div>ET (배기온도)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#16A34A"></div>ROR</div>
+    </div>
+    <div class="chart-wrap"><canvas id="roastChart"></canvas></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls-grid">
+    <div class="control-card">
+      <div class="section-label">화력 (GAS)</div>
+      <div class="seg-row" style="margin-top:9px" id="gasControl">
+        <button class="seg-btn" onclick="setGas(1)">1</button>
+        <button class="seg-btn" onclick="setGas(2)">2</button>
+        <button class="seg-btn" onclick="setGas(3)">3</button>
+        <button class="seg-btn" onclick="setGas(4)">4</button>
+        <button class="seg-btn" onclick="setGas(5)">5</button>
+        <button class="seg-btn" onclick="setGas(6)">6</button>
+        <button class="seg-btn" onclick="setGas(7)">7</button>
+        <button class="seg-btn" onclick="setGas(8)">8</button>
+      </div>
+    </div>
+    <div class="control-card">
+      <div class="section-label">에어 댐퍼</div>
+      <div class="seg-row" style="margin-top:9px" id="airControl">
+        <button class="seg-btn" onclick="setAir(1)">1</button>
+        <button class="seg-btn" onclick="setAir(2)">2</button>
+        <button class="seg-btn" onclick="setAir(3)">3</button>
+        <button class="seg-btn" onclick="setAir(4)">4</button>
+        <button class="seg-btn" onclick="setAir(5)">5</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Events -->
+  <div class="event-card">
+    <div class="section-label">구간 이벤트</div>
+    <div class="event-btns">
+      <button class="event-btn" id="evCharge" onclick="markEvent('투입','evCharge')">투입 Charge</button>
+      <button class="event-btn" id="evTP" onclick="markEvent('전환점 TP','evTP')">전환점 TP</button>
+      <button class="event-btn" id="evYellow" onclick="markEvent('옐로우 포인트','evYellow')">옐로우 포인트</button>
+      <button class="event-btn" id="ev1C" onclick="markEvent('1차 크랙','ev1C')">1차 크랙</button>
+      <button class="event-btn" id="ev2C" onclick="markEvent('2차 크랙','ev2C')">2차 크랙</button>
+      <button class="event-btn" id="evDrop" onclick="markEvent('배출 Drop','evDrop')">배출 Drop</button>
+    </div>
+  </div>
+
+  <!-- Manual Input -->
+  <div class="input-card">
+    <div class="section-label">온도 수동 입력</div>
+    <div class="input-row">
+      <input type="number" id="btInput" placeholder="BT (°C)" inputmode="decimal">
+      <input type="number" id="etInput" placeholder="ET (°C)" inputmode="decimal">
+      <button class="btn-log" onclick="logManual()">기록</button>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="log-card">
+    <div class="section-label">로그</div>
+    <div class="log-scroll">
+      <table class="log-table">
+        <thead>
+          <tr><th>시간</th><th>BT</th><th>ET</th><th>ROR</th><th>화력</th><th>에어</th><th>이벤트</th></tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="action-row">
+    <button class="btn-start" onclick="startRoast()">시작</button>
+    <button class="btn-stop" onclick="stopRoast()">종료</button>
+    <button class="btn-export" onclick="exportCSV()">CSV <span>내보내기</span></button>
+    <button class="btn-reset" onclick="resetAll()">초기화</button>
+  </div>
+
+</div>
+
+<script>
+let running = false;
+let startTime = null;
+let elapsed = 0;
+let tickInterval = null;
+let currentGas = null;
+let currentAir = null;
+let logEntries = [];
+let btHistory = [];
+let etHistory = [];
+let rorHistory = [];
+let timeLabels = [];
+let lastBT = null, lastBT_t = null;
+
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+const colBT = isDark ? '#93C5FD' : '#2563EB';
+const colET = isDark ? '#FCA5A5' : '#DC4A20';
+const colROR = isDark ? '#86EFAC' : '#16A34A';
+const colGrid = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
+const colTick = isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)';
+
+const ctx = document.getElementById('roastChart').getContext('2d');
+const chart = new Chart(ctx, {
+  data: {
+    labels: [],
+    datasets: [
+      { type: 'line', label: 'BT', data: [], borderColor: colBT, backgroundColor: 'transparent', borderWidth: 2.5, pointRadius: 2.5, pointHoverRadius: 5, yAxisID: 'yTemp', tension: 0.35, spanGaps: true },
+      { type: 'line', label: 'ET', data: [], borderColor: colET, backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, yAxisID: 'yTemp', tension: 0.35, spanGaps: true },
+      { type: 'line', label: 'ROR', data: [], borderColor: colROR, backgroundColor: 'transparent', borderWidth: 1.5, pointRadius: 0, yAxisID: 'yROR', tension: 0.35, spanGaps: true }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    animation: { duration: 150 },
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: c => {
+            if (c.parsed.y == null) return null;
+            const u = c.dataset.yAxisID === 'yTemp' ? ' °C' : ' °C/min';
+            return c.dataset.label + ': ' + c.parsed.y.toFixed(1) + u;
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: colGrid }, ticks: { color: colTick, font: { size: 11 }, maxTicksLimit: 10 } },
+      yTemp: { position: 'left', min: 80, max: 240, grid: { color: colGrid }, ticks: { color: colTick, font: { size: 11 } }, title: { display: true, text: '온도 (°C)', color: colTick, font: { size: 11 } } },
+      yROR: { position: 'right', min: 0, max: 30, grid: { drawOnChartArea: false }, ticks: { color: colTick, font: { size: 11 } }, title: { display: true, text: 'ROR', color: colTick, font: { size: 11 } } }
+    }
+  }
+});
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtTime(s) { return pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
+function nowSec() { return running ? Math.floor((Date.now() - startTime) / 1000) : elapsed; }
+
+function setGas(v) {
+  currentGas = v;
+  document.querySelectorAll('#gasControl .seg-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === v));
+  document.getElementById('gasDisplay').textContent = v;
+  if (running) addNote('가스→' + v, 'damper');
+}
+
+function setAir(v) {
+  currentAir = v;
+  document.querySelectorAll('#airControl .seg-btn').forEach((b, i) => b.classList.toggle('active', i + 1 === v));
+  if (running) addNote('에어→' + v, 'damper');
+}
+
+function markEvent(name, btnId) {
+  const t = nowSec();
+  pushLog({ time: fmtTime(t), bt: '-', et: '-', ror: '-', gas: currentGas || '-', air: currentAir || '-', event: name, type: 'event' });
+  document.getElementById(btnId)?.classList.add('triggered');
+}
+
+function addNote(text, type) {
+  const t = nowSec();
+  pushLog({ time: fmtTime(t), bt: '-', et: '-', ror: '-', gas: currentGas || '-', air: currentAir || '-', event: text, type: type || '' });
+}
+
+function logManual() {
+  const btRaw = document.getElementById('btInput').value;
+  const etRaw = document.getElementById('etInput').value;
+  const bt = btRaw !== '' ? parseFloat(btRaw) : null;
+  const et = etRaw !== '' ? parseFloat(etRaw) : null;
+  if (bt == null && et == null) return;
+  const t = nowSec();
+
+  let ror = null;
+  if (bt != null && lastBT != null && lastBT_t != null) {
+    const dt = t - lastBT_t;
+    if (dt > 0) ror = Math.round(((bt - lastBT) / dt) * 60 * 10) / 10;
+  }
+  if (bt != null) { lastBT = bt; lastBT_t = t; }
+
+  const label = fmtTime(t);
+  timeLabels.push(label);
+  btHistory.push(bt);
+  etHistory.push(et);
+  rorHistory.push(ror);
+
+  chart.data.labels = timeLabels;
+  chart.data.datasets[0].data = btHistory;
+  chart.data.datasets[1].data = etHistory;
+  chart.data.datasets[2].data = rorHistory;
+  chart.update();
+
+  if (bt != null) document.getElementById('btVal').textContent = bt.toFixed(1);
+  if (et != null) document.getElementById('etVal').textContent = et.toFixed(1);
+  document.getElementById('rorVal').textContent = ror != null ? ror.toFixed(1) : '—';
+
+  pushLog({
+    time: label,
+    bt: bt != null ? bt.toFixed(1) : '-',
+    et: et != null ? et.toFixed(1) : '-',
+    ror: ror != null ? ror.toFixed(1) : '-',
+    gas: currentGas || '-',
+    air: currentAir || '-',
+    event: '',
+    type: 'data'
+  });
+
+  document.getElementById('btInput').value = '';
+  document.getElementById('etInput').value = '';
+}
+
+function pushLog(entry) {
+  logEntries.unshift(entry);
+  renderLog();
+}
+
+function renderLog() {
+  const tbody = document.getElementById('logBody');
+  tbody.innerHTML = logEntries.map(e => {
+    const evClass = e.type === 'event' ? 'log-event' : e.type === 'damper' ? 'log-damper' : '';
+    return `<tr>
+      <td>${e.time}</td>
+      <td>${e.bt}</td>
+      <td>${e.et}</td>
+      <td>${e.ror}</td>
+      <td>${e.gas}</td>
+      <td>${e.air}</td>
+      <td class="${evClass}">${e.event}</td>
+    </tr>`;
+  }).join('');
+}
+
+function startRoast() {
+  if (running) return;
+  running = true;
+  startTime = Date.now() - elapsed * 1000;
+  document.getElementById('statusDot').className = 'status-dot running';
+  tickInterval = setInterval(() => {
+    elapsed = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('timer').textContent = fmtTime(elapsed);
+  }, 1000);
+}
+
+function stopRoast() {
+  if (!running) return;
+  running = false;
+  clearInterval(tickInterval);
+  document.getElementById('statusDot').className = 'status-dot stopped';
+}
+
+function resetAll() {
+  if (!confirm('모든 데이터를 초기화하시겠습니까?')) return;
+  stopRoast();
+  elapsed = 0;
+  lastBT = null; lastBT_t = null;
+  currentGas = null; currentAir = null;
+  logEntries = [];
+  btHistory = []; etHistory = []; rorHistory = []; timeLabels = [];
+  chart.data.labels = [];
+  chart.data.datasets.forEach(d => d.data = []);
+  chart.update();
+  document.getElementById('timer').textContent = '00:00';
+  document.getElementById('btVal').textContent = '—';
+  document.getElementById('etVal').textContent = '—';
+  document.getElementById('rorVal').textContent = '—';
+  document.getElementById('gasDisplay').textContent = '—';
+  document.getElementById('statusDot').className = 'status-dot';
+  document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('triggered'));
+  document.getElementById('logBody').innerHTML = '';
+}
+
+function exportCSV() {
+  const bean = document.getElementById('beanName').value;
+  const weight = document.getElementById('beanWeight').value;
+  const level = document.getElementById('roastLevel').value;
+  const date = new Date().toLocaleDateString('ko-KR');
+
+  const header = [
+    '# Diiedrich IR-1E 로스팅 기록',
+    '# 날짜: ' + date,
+    '# 원두: ' + (bean || '-'),
+    '# 투입량: ' + (weight ? weight + 'g' : '-'),
+    '# 목표 레벨: ' + (level || '-'),
+    '',
+    '시간,BT(°C),ET(°C),ROR(°C/min),화력,에어,이벤트'
+  ];
+
+  const rows = logEntries.slice().reverse().map(e =>
+    [e.time, e.bt, e.et, e.ror, e.gas, e.air, e.event].join(',')
+  );
+
+  const csv = [...header, ...rows].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const filename = 'roast_' + (bean || 'log') + '_' + date.replace(/\./g, '') + '.csv';
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
